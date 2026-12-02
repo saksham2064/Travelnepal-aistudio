@@ -1,0 +1,6 @@
+{
+  "name": "Nepal AI Travel Companion",
+  "description": "Intelligent travel discovery, personalized trip planning, cost estimation, local business directory, live weather, interactive maps, and offline PWA guidance for exploring Nepal.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted marker document designating a platform administrator UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, role preference (tourist or business), and travel personalization settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "accountType": { "type": "string", "enum": ["tourist", "business"] },
+        "country": { "type": "string", "maxLength": 80 },
+        "visitorType": { "type": "string", "enum": ["international", "domestic", ""] },
+        "preferredDates": { "type": "string", "maxLength": 80 },
+        "travelersCount": { "type": "integer" },
+        "budgetTier": { "type": "string", "enum": ["budget", "mid-range", "luxury", ""] },
+        "tripDurationDays": { "type": "integer" },
+        "accommodationType": { "type": "string", "maxLength": 60 },
+        "travelPace": { "type": "string", "enum": ["relaxed", "balanced", "fast", ""] },
+        "transportPref": { "type": "string", "maxLength": 60 },
+        "interests": { "type": "array" },
+        "accessibilityNotes": { "type": "string", "maxLength": 400 },
+        "language": { "type": "string", "maxLength": 40 },
+        "onboardingCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "accountType", "interests", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "Destination": {
+      "title": "Destination",
+      "description": "Curated Nepal destination with geographic coordinates, seasonal suitability, cost estimates, and verification metadata.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 100, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "region": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 60 },
+        "shortDescription": { "type": "string", "maxLength": 360 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "elevationM": { "type": "integer" },
+        "budgetTier": { "type": "string", "enum": ["budget", "mid-range", "luxury"] },
+        "minDailyNpr": { "type": "integer" },
+        "maxDailyNpr": { "type": "integer" },
+        "recommendedDays": { "type": "integer" },
+        "difficulty": { "type": "string", "maxLength": 40 },
+        "bestMonths": { "type": "array" },
+        "tags": { "type": "array" },
+        "featured": { "type": "boolean" },
+        "sourceName": { "type": "string", "maxLength": 120 },
+        "lastVerifiedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "name", "region", "category", "shortDescription", "lat", "lng", "budgetTier", "recommendedDays", "bestMonths", "tags", "featured", "sourceName", "lastVerifiedAt"]
+    },
+    "BusinessListing": {
+      "title": "BusinessListing",
+      "description": "Local hotel, restaurant, trekking agency, tour guide, or transport provider listing with admin verification workflow.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "region": { "type": "string", "maxLength": 80 },
+        "destinationSlug": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "priceRange": { "type": "string", "enum": ["budget", "mid-range", "premium"] },
+        "minPriceNpr": { "type": "integer" },
+        "maxPriceNpr": { "type": "integer" },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "bookingUrl": { "type": "string", "maxLength": 300 },
+        "bookingInstructions": { "type": "string", "maxLength": 500 },
+        "openingHours": { "type": "string", "maxLength": 120 },
+        "facilities": { "type": "array" },
+        "services": { "type": "array" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "availabilityNote": { "type": "string", "maxLength": 200 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "isVerified": { "type": "boolean" },
+        "viewCount": { "type": "integer" },
+        "enquiryCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "region", "destinationSlug", "description", "priceRange", "minPriceNpr", "maxPriceNpr", "verificationStatus", "isVerified", "createdAt", "updatedAt"]
+    },
+    "Trip": {
+      "title": "Trip",
+      "description": "Tourist trip plan with structured day-by-day itinerary, cost estimate, and travel preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "startLocation": { "type": "string", "maxLength": 100 },
+        "region": { "type": "string", "maxLength": 80 },
+        "destinationSlugs": { "type": "array" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "travelers": { "type": "integer" },
+        "budgetTier": { "type": "string", "enum": ["budget", "mid-range", "luxury"] },
+        "currency": { "type": "string", "maxLength": 10 },
+        "estimatedTotalNpr": { "type": "integer" },
+        "interests": { "type": "array" },
+        "travelStyle": { "type": "string", "maxLength": 60 },
+        "transportPref": { "type": "string", "maxLength": 60 },
+        "accommodationPref": { "type": "string", "maxLength": 60 },
+        "specialRequirements": { "type": "string", "maxLength": 400 },
+        "days": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "planned", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "startLocation", "startDate", "endDate", "travelers", "budgetTier", "currency", "days", "status", "createdAt", "updatedAt"]
+    },
+    "SavedDestination": {
+      "title": "SavedDestination",
+      "description": "Bookmark linking a tourist UID to a saved Nepal destination slug.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "destinationSlug": { "type": "string", "maxLength": 100 },
+        "destinationName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "destinationSlug", "destinationName", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Tourist review and star rating for a destination or local business, with optional business response and admin moderation.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "targetType": { "type": "string", "enum": ["destination", "business"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "businessOwnerId": { "type": "string", "maxLength": 128 },
+        "rating": { "type": "integer" },
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "visitMonth": { "type": "string", "maxLength": 30 },
+        "moderationStatus": { "type": "string", "enum": ["approved", "flagged", "removed"] },
+        "businessResponse": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "targetType", "targetId", "rating", "title", "body", "moderationStatus", "businessResponse", "createdAt", "updatedAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Road condition, safety alert, or inaccurate information report submitted by tourists and verified by admins.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterType": { "type": "string", "enum": ["tourist", "business", "admin"] },
+        "category": { "type": "string", "enum": ["closed_destination", "incorrect_price", "road_blockage", "unsafe_conditions", "wrong_location", "incorrect_business", "outdated_info", "other"] },
+        "targetSlug": { "type": "string", "maxLength": 128 },
+        "locationName": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["open", "verified", "resolved", "dismissed"] },
+        "confidence": { "type": "string", "enum": ["unverified", "community", "verified_official"] },
+        "adminNotes": { "type": "string", "maxLength": 600 },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterType", "category", "targetSlug", "locationName", "description", "status", "confidence", "adminNotes", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative audit record for approvals, moderations, and destination updates.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 100 },
+        "targetCollection": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "action", "targetCollection", "targetId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted administrator registry."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and travel personalization preferences."
+    },
+    "/destinations/{destinationId}": {
+      "schema": { "$ref": "#/entities/Destination" },
+      "description": "Public Nepal destination catalogue managed by administrators."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/BusinessListing" },
+      "description": "Local hotels, restaurants, trekking agencies, guides, and transport providers."
+    },
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Private user trips and itineraries."
+    },
+    "/savedDestinations/{savedId}": {
+      "schema": { "$ref": "#/entities/SavedDestination" },
+      "description": "User saved destination bookmarks."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Destination and business reviews with business responses and moderation state."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "Road conditions, safety alerts, and data correction reports."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable admin audit logs."
+    }
+  }
+}
