@@ -48,7 +48,7 @@ test('One-word synonym searches return grounded matches for Mountain, Snow, Cold
 
   const lakeMatches = searchAndRankDestinations(SEED_DESTINATIONS, { query: 'Lake' });
   assert.ok(
-    lakeMatches.some((d) => d.slug === 'pokhara-phewa-sarangkot' || d.slug === 'rara-lake-mugu'),
+    lakeMatches.some((d) => d.slug === 'pokhara-phewa-lake' || d.slug === 'rara-lake-mugu'),
     'Expected Pokhara or Rara Lake for "Lake" search'
   );
 });
@@ -70,7 +70,7 @@ test('Multi-criteria filtering and sorting work deterministically', () => {
 
 test('Transparent cost estimator produces monotonic Budget < Mid-range < Premium totals with currency conversion', () => {
   const estimateUsd = calculateTransparentCostEstimate({
-    destinationSlugs: ['pokhara-phewa-sarangkot', 'chitwan-national-park'],
+    destinationSlugs: ['pokhara-phewa-lake', 'chitwan-national-park'],
     days: 6,
     travelers: 2,
     currency: 'USD',
@@ -112,7 +112,7 @@ test('Distance and intercity travel duration estimator returns realistic Nepal d
   const lukla = estimateIntercityTravelHours('kathmandu-bhaktapur-valley', 'everest-khumbu-namche', SEED_DESTINATIONS);
   assert.ok(lukla.method.toLowerCase().includes('lukla'), 'Expected Lukla flight guidance for Everest');
 
-  const samePlace = estimateIntercityTravelHours('pokhara-phewa-sarangkot', 'pokhara-phewa-sarangkot', SEED_DESTINATIONS);
+  const samePlace = estimateIntercityTravelHours('pokhara-phewa-lake', 'pokhara-phewa-lake', SEED_DESTINATIONS);
   assert.equal(samePlace.hours, 0.5);
 });
 

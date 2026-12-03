@@ -89,7 +89,7 @@ Calculates Budget, Mid-range, and Premium cost breakdowns, intercity travel-time
 **Request Body**
 ```json
 {
-  "destinationSlugs": ["pokhara-phewa-sarangkot", "annapurna-base-camp-ghorepani"],
+  "destinationSlugs": ["pokhara-phewa-lake", "ghorepani-poon-hill"],
   "days": 7,
   "travelers": 2,
   "currency": "USD",

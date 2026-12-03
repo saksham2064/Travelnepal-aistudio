@@ -21,6 +21,7 @@ import {
   type TripRecord,
 } from '../data/nepalData';
 import { useApp } from '../context/AppContext';
+import { parseApiResponse } from '../lib/apiClient';
 import { NepalMap, type MapMarkerItem } from '../components/NepalMap';
 import { CostEstimatorCard } from '../components/CostEstimatorCard';
 
@@ -69,7 +70,7 @@ export const TripPlannerView: React.FC<TripPlannerViewProps> = ({
   const [budgetTier, setBudgetTier] = useState<BudgetTier>((profile?.budgetTier as BudgetTier) || 'mid-range');
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
   const [interests, setInterests] = useState<string[]>(profile?.interests?.length ? profile.interests : ['mountains', 'culture', 'lakes']);
-  const [travelStyle, setTravelStyle] = useState(profile?.travelPace || 'balanced');
+  const [travelStyle, setTravelStyle] = useState<string>(profile?.travelPace || 'balanced');
   const [transportPref, setTransportPref] = useState(profile?.transportPref || 'Private Car & Domestic Flight');
   const [accommodationPref, setAccommodationPref] = useState(profile?.accommodationType || 'Boutique Hotel & Teahouse');
   const [specialRequirements, setSpecialRequirements] = useState(profile?.accessibilityNotes || '');
@@ -228,10 +229,11 @@ export const TripPlannerView: React.FC<TripPlannerViewProps> = ({
           existingDays: regenerateDayNumber ? days : undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to generate itinerary.');
-      }
+      const data = await parseApiResponse<{
+        summary?: string;
+        uncertaintyWarnings?: string[];
+        days?: ItineraryDay[];
+      }>(res);
 
       // Stage proposal so user explicitly approves before replacing saved itinerary
       setPendingProposal({

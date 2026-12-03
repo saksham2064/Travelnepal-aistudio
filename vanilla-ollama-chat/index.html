@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ollama Local Chat — qwen3:4b</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="brand">
+          <h1>Ollama Local Chat</h1>
+          <div class="meta">qwen3:4b · http://localhost:11434/api/chat</div>
+        </div>
+        <button type="button" id="clear-btn" class="btn-ghost">Clear chat</button>
+      </header>
+
+      <main id="chat-window" class="chat-window">
+        <div id="chat-inner" class="chat-inner">
+          <section id="empty-state" class="empty-state">
+            <div class="eyebrow">Local endpoint · http://localhost:11434/api/chat</div>
+            <h2>Chat directly with qwen3:4b on your machine</h2>
+            <p>
+              Messages stream live from your local Ollama server. Type a message below and press Enter.
+            </p>
+          </section>
+        </div>
+      </main>
+
+      <footer class="composer-wrap">
+        <form id="chat-form" class="composer">
+          <textarea
+            id="message-input"
+            rows="1"
+            placeholder="Message qwen3:4b..."
+            aria-label="Message input"
+          ></textarea>
+          <div class="composer-bar">
+            <span class="hint">Enter to send · Shift + Enter for newline</span>
+            <button type="submit" id="send-btn" class="btn-send">Send</button>
+          </div>
+        </form>
+      </footer>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>

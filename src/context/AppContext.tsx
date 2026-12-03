@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -75,7 +75,7 @@ interface AppContextValue {
   toggleSaveDestination: (dest: DestinationRecord) => Promise<void>;
   saveDestinationOffline: (dest: DestinationRecord) => Promise<void>;
   removeDestinationOffline: (slug: string) => Promise<void>;
-  saveTrip: (trip: Omit<TripRecord, 'ownerId'> & { id?: string }) => Promise<string>;
+  saveTrip: (trip: Omit<TripRecord, 'ownerId' | 'id'> & { id?: string }) => Promise<string>;
   deleteTrip: (tripId: string) => Promise<void>;
   saveTripOffline: (trip: TripRecord) => Promise<void>;
   removeTripOffline: (tripId: string) => Promise<void>;
@@ -651,8 +651,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const authPopupInFlightRef = useRef(false);
+
   const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+    if (authPopupInFlightRef.current) return;
+    authPopupInFlightRef.current = true;
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err: unknown) {
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      if (code === 'auth/cancelled-popup-request' || code === 'auth/popup-closed-by-user') {
+        return;
+      }
+      throw err;
+    } finally {
+      authPopupInFlightRef.current = false;
+    }
   };
 
   const logout = async () => {
@@ -766,7 +780,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await refreshOfflineCache();
   };
 
-  const saveTrip = async (trip: Omit<TripRecord, 'ownerId'> & { id?: string }): Promise<string> => {
+  const saveTrip = async (trip: Omit<TripRecord, 'ownerId' | 'id'> & { id?: string }): Promise<string> => {
     if (!user) {
       throw new Error('Please sign in to save trips to your account.');
     }

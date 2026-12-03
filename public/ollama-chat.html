@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ollama Local Chat — qwen3:4b</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #faf9f6;
+        --surface: #ffffff;
+        --border: #e7e5e4;
+        --border-strong: #d6d3d1;
+        --ink: #1c1917;
+        --ink-muted: #57534e;
+        --ink-subtle: #a8a29e;
+        --accent: #c2410c;
+        --accent-hover: #9a3412;
+        --error-bg: #fef2f2;
+        --error-border: #fecaca;
+        --error-ink: #991b1b;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .app {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+      }
+
+      .header {
+        height: 64px;
+        padding: 0 24px;
+        background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-shrink: 0;
+      }
+
+      .brand h1 {
+        margin: 0;
+        font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      .brand .meta {
+        margin-top: 2px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .header-actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      .btn-ghost {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--ink);
+        padding: 7px 14px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        font-family: inherit;
+      }
+
+      .btn-ghost:hover {
+        border-color: var(--border-strong);
+        background: #f5f5f4;
+      }
+
+      .chat-window {
+        flex: 1;
+        overflow-y: auto;
+        padding: 32px 20px;
+      }
+
+      .chat-inner {
+        max-width: 760px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+
+      .empty-state {
+        padding: 56px 0 24px;
+      }
+
+      .empty-state .eyebrow {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .empty-state h2 {
+        margin: 10px 0 8px;
+        font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+        font-size: 32px;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+
+      .empty-state p {
+        margin: 0;
+        color: var(--ink-muted);
+        font-size: 15px;
+        line-height: 1.6;
+        max-width: 560px;
+      }
+
+      .message-row {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .message-row.user {
+        align-items: flex-end;
+      }
+
+      .message-row.assistant {
+        align-items: flex-start;
+      }
+
+      .message-meta {
+        font-size: 12px;
+        color: var(--ink-subtle);
+      }
+
+      .message-meta strong {
+        color: var(--ink-muted);
+        font-weight: 600;
+      }
+
+      .bubble-user {
+        max-width: 82%;
+        background: var(--ink);
+        color: #fafaf9;
+        padding: 12px 16px;
+        border-radius: 16px 4px 16px 16px;
+        font-size: 15px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .bubble-assistant {
+        width: 100%;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        padding: 16px 20px;
+        border-radius: 4px 16px 16px 16px;
+        font-size: 15px;
+        line-height: 1.68;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .thinking-box {
+        width: 100%;
+        background: #f5f5f4;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .thinking-box summary {
+        padding: 8px 12px;
+        cursor: pointer;
+        font-weight: 500;
+      }
+
+      .thinking-body {
+        padding: 10px 14px 12px;
+        border-top: 1px solid var(--border);
+        font-family: 'JetBrains Mono', monospace;
+        white-space: pre-wrap;
+        line-height: 1.55;
+      }
+
+      .error-box {
+        width: 100%;
+        background: var(--error-bg);
+        border: 1px solid var(--error-border);
+        color: var(--error-ink);
+        border-radius: 12px;
+        padding: 16px;
+        font-size: 13px;
+        line-height: 1.55;
+      }
+
+      .error-box .title {
+        font-weight: 600;
+        font-size: 14px;
+        margin: 0 0 6px;
+      }
+
+      .error-box .checklist {
+        margin-top: 10px;
+        background: var(--surface);
+        border: 1px solid var(--error-border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        color: var(--ink);
+        font-size: 12px;
+      }
+
+      .error-box code {
+        font-family: 'JetBrains Mono', monospace;
+        background: #f5f5f4;
+        padding: 2px 5px;
+        border-radius: 4px;
+      }
+
+      .composer-wrap {
+        padding: 10px 20px 20px;
+        background: linear-gradient(to top, var(--bg) 75%, transparent);
+        flex-shrink: 0;
+      }
+
+      .composer {
+        max-width: 760px;
+        margin: 0 auto;
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: 16px;
+        padding: 10px 12px;
+        box-shadow: 0 1px 2px rgba(28, 25, 23, 0.05);
+      }
+
+      .composer:focus-within {
+        border-color: #78716c;
+      }
+
+      .composer textarea {
+        width: 100%;
+        border: none;
+        outline: none;
+        resize: none;
+        background: transparent;
+        font-family: inherit;
+        font-size: 15px;
+        line-height: 1.5;
+        color: var(--ink);
+        padding: 6px 8px;
+        max-height: 180px;
+      }
+
+      .composer-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 6px 2px;
+      }
+
+      .hint {
+        font-size: 12px;
+        color: var(--ink-subtle);
+      }
+
+      .btn-send {
+        border: none;
+        background: var(--accent);
+        color: #ffffff;
+        padding: 8px 18px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        font-family: inherit;
+      }
+
+      .btn-send:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+
+      .btn-send:disabled {
+        background: var(--border-strong);
+        color: #78716c;
+        cursor: not-allowed;
+      }
+
+      .btn-stop {
+        border: none;
+        background: var(--ink);
+        color: #ffffff;
+        padding: 8px 18px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        font-family: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="brand">
+          <h1>Ollama Local Chat</h1>
+          <div class="meta">qwen3:4b · http://localhost:11434/api/chat</div>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="clear-btn" class="btn-ghost">Clear chat</button>
+        </div>
+      </header>
+
+      <main id="chat-window" class="chat-window">
+        <div id="chat-inner" class="chat-inner">
+          <section id="empty-state" class="empty-state">
+            <div class="eyebrow">Local endpoint · http://localhost:11434/api/chat</div>
+            <h2>Chat directly with qwen3:4b on your machine</h2>
+            <p>
+              Messages stream live from your local Ollama server. Type a prompt below and press Enter to begin.
+            </p>
+          </section>
+        </div>
+      </main>
+
+      <footer class="composer-wrap">
+        <form id="chat-form" class="composer">
+          <textarea
+            id="message-input"
+            rows="1"
+            placeholder="Message qwen3:4b..."
+            aria-label="Message input"
+          ></textarea>
+          <div class="composer-bar">
+            <span class="hint">Enter to send · Shift + Enter for newline</span>
+            <button type="submit" id="send-btn" class="btn-send">Send</button>
+          </div>
+        </form>
+      </footer>
+    </div>
+
+    <script>
+      const OLLAMA_ENDPOINT = 'http://localhost:11434/api/chat';
+      const OLLAMA_MODEL = 'qwen3:4b';
+
+      const chatWindow = document.getElementById('chat-window');
+      const chatInner = document.getElementById('chat-inner');
+      const emptyState = document.getElementById('empty-state');
+      const form = document.getElementById('chat-form');
+      const inputEl = document.getElementById('message-input');
+      const sendBtn = document.getElementById('send-btn');
+      const clearBtn = document.getElementById('clear-btn');
+
+      const messages = [];
+      let activeController = null;
+
+      function formatTime() {
+        return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function scrollToBottom() {
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+      }
+
+      function splitThinkTags(rawText) {
+        let thinking = '';
+        let content = '';
+        let cursor = 0;
+        while (cursor < rawText.length) {
+          const openIdx = rawText.indexOf('<think>', cursor);
+          if (openIdx === -1) {
+            content += rawText.slice(cursor);
+            break;
+          }
+          content += rawText.slice(cursor, openIdx);
+          const start = openIdx + 7;
+          const closeIdx = rawText.indexOf('</think>', start);
+          if (closeIdx === -1) {
+            thinking += rawText.slice(start);
+            break;
+          }
+          thinking += rawText.slice(start, closeIdx);
+          cursor = closeIdx + 8;
+        }
+        return { thinking: thinking.trim(), content: content.replace(/^\s+/, '') };
+      }
+
+      function appendUserBubble(text) {
+        if (emptyState) emptyState.style.display = 'none';
+        const row = document.createElement('article');
+        row.className = 'message-row user';
+
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
+        const author = document.createElement('strong');
+        author.textContent = 'You';
+        meta.append(author, document.createTextNode(' · ' + formatTime()));
+
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble-user';
+        bubble.textContent = text;
+
+        row.append(meta, bubble);
+        chatInner.appendChild(row);
+        scrollToBottom();
+      }
+
+      function createAssistantPlaceholder() {
+        const row = document.createElement('article');
+        row.className = 'message-row assistant';
+
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
+        const author = document.createElement('strong');
+        author.textContent = OLLAMA_MODEL;
+        meta.append(author, document.createTextNode(' · ' + formatTime()));
+
+        const thinkingDetails = document.createElement('details');
+        thinkingDetails.className = 'thinking-box';
+        thinkingDetails.style.display = 'none';
+        const thinkingSummary = document.createElement('summary');
+        thinkingSummary.textContent = 'Thought process';
+        const thinkingBody = document.createElement('div');
+        thinkingBody.className = 'thinking-body';
+        thinkingDetails.append(thinkingSummary, thinkingBody);
+
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble-assistant';
+        bubble.textContent = 'Streaming from Ollama...';
+
+        row.append(meta, thinkingDetails, bubble);
+        chatInner.appendChild(row);
+        scrollToBottom();
+        return { row, thinkingDetails, thinkingBody, bubble };
+      }
+
+      function renderErrorCard(row, bubble, titleText, detailText) {
+        bubble.remove();
+        const box = document.createElement('div');
+        box.className = 'error-box';
+        box.setAttribute('role', 'alert');
+
+        const title = document.createElement('p');
+        title.className = 'title';
+        title.textContent = titleText;
+
+        const desc = document.createElement('div');
+        desc.textContent = detailText;
+
+        const list = document.createElement('div');
+        list.className = 'checklist';
+
+        const lines = [
+          ['1. Start Ollama: ', 'ollama serve'],
+          ['2. Pull model: ', 'ollama pull ' + OLLAMA_MODEL],
+          ['3. Allow browser CORS if needed: ', 'OLLAMA_ORIGINS="*" ollama serve'],
+        ];
+        lines.forEach(([label, cmd]) => {
+          const p = document.createElement('div');
+          p.style.margin = '4px 0';
+          const code = document.createElement('code');
+          code.textContent = cmd;
+          p.append(document.createTextNode(label), code);
+          list.appendChild(p);
+        });
+
+        box.append(title, desc, list);
+        row.appendChild(box);
+        scrollToBottom();
+      }
+
+      function setStreamingUi(streaming) {
+        if (streaming) {
+          sendBtn.textContent = 'Stop';
+          sendBtn.className = 'btn-stop';
+          sendBtn.type = 'button';
+          sendBtn.disabled = false;
+        } else {
+          sendBtn.textContent = 'Send';
+          sendBtn.className = 'btn-send';
+          sendBtn.type = 'submit';
+          sendBtn.disabled = !inputEl.value.trim();
+        }
+      }
+
+      async function sendMessage() {
+        const text = inputEl.value.trim();
+        if (!text || activeController) return;
+
+        inputEl.value = '';
+        inputEl.style.height = 'auto';
+        appendUserBubble(text);
+        messages.push({ role: 'user', content: text });
+
+        const { row, thinkingDetails, thinkingBody, bubble } = createAssistantPlaceholder();
+        activeController = new AbortController();
+        setStreamingUi(true);
+
+        let rawContent = '';
+        let explicitThinking = '';
+
+        try {
+          const res = await fetch(OLLAMA_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: OLLAMA_MODEL,
+              messages,
+              stream: true,
+            }),
+            signal: activeController.signal,
+          });
+
+          if (!res.ok) {
+            const errBody = await res.text().catch(() => '');
+            if (res.status === 404 || errBody.toLowerCase().includes('not found')) {
+              throw new Error(`Model "${OLLAMA_MODEL}" not found. Pull it with: ollama pull ${OLLAMA_MODEL}`);
+            }
+            throw new Error(`Ollama returned HTTP ${res.status}${errBody ? ': ' + errBody.slice(0, 200) : ''}`);
+          }
+
+          if (!res.body) {
+            throw new Error('Empty response stream from Ollama.');
+          }
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let buffer = '';
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed) continue;
+              let chunk;
+              try {
+                chunk = JSON.parse(trimmed);
+              } catch {
+                continue;
+              }
+              if (chunk.error) throw new Error(chunk.error);
+              if (chunk.message && chunk.message.thinking) {
+                explicitThinking += chunk.message.thinking;
+              }
+              if (chunk.message && chunk.message.content) {
+                rawContent += chunk.message.content;
+              }
+              const parsed = splitThinkTags(rawContent);
+              const combinedThinking = [explicitThinking.trim(), parsed.thinking].filter(Boolean).join('\n\n');
+              if (combinedThinking) {
+                thinkingDetails.style.display = 'block';
+                thinkingBody.textContent = combinedThinking;
+              }
+              bubble.textContent = parsed.content || (combinedThinking ? 'Reasoning...' : 'Streaming from Ollama...');
+              scrollToBottom();
+            }
+          }
+
+          const finalParsed = splitThinkTags(rawContent);
+          bubble.textContent = finalParsed.content || '(No response text returned)';
+          messages.push({ role: 'assistant', content: finalParsed.content });
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            const partial = splitThinkTags(rawContent).content;
+            bubble.textContent = partial || 'Generation stopped.';
+            if (partial) messages.push({ role: 'assistant', content: partial });
+          } else {
+            const isNetwork = err instanceof TypeError || String(err).toLowerCase().includes('fetch');
+            renderErrorCard(
+              row,
+              bubble,
+              isNetwork ? 'Local Ollama server is unreachable' : 'Ollama request failed',
+              isNetwork
+                ? `Could not connect to ${OLLAMA_ENDPOINT}. Verify Ollama is running locally and browser CORS is enabled.`
+                : (err && err.message) || 'Unexpected error communicating with Ollama.'
+            );
+          }
+        } finally {
+          activeController = null;
+          setStreamingUi(false);
+          inputEl.focus();
+        }
+      }
+
+      inputEl.addEventListener('input', () => {
+        inputEl.style.height = 'auto';
+        inputEl.style.height = Math.min(inputEl.scrollHeight, 180) + 'px';
+        if (!activeController) sendBtn.disabled = !inputEl.value.trim();
+      });
+
+      inputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage();
+        }
+      });
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        sendMessage();
+      });
+
+      sendBtn.addEventListener('click', () => {
+        if (activeController) {
+          activeController.abort();
+        }
+      });
+
+      clearBtn.addEventListener('click', () => {
+        if (activeController) activeController.abort();
+        messages.length = 0;
+        Array.from(chatInner.querySelectorAll('.message-row')).forEach((el) => el.remove());
+        if (emptyState) emptyState.style.display = 'block';
+        inputEl.focus();
+      });
+
+      setStreamingUi(false);
+    </script>
+  </body>
+</html>

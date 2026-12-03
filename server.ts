@@ -271,10 +271,29 @@ async function startServer() {
     }
   });
 
+  // Ensure unknown /api/* routes always return JSON instead of SPA HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Global JSON error handler for API requests
+  app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (req.path.startsWith('/api')) {
+      console.error('Unhandled API error:', err);
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Internal server error',
+      });
+    }
+    return next(err);
+  });
+
   // Vite middleware (development) or static files (production)
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR !== 'true',
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

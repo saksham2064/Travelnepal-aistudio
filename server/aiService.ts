@@ -15,6 +15,7 @@ const AI_PROVIDER = (process.env.AI_PROVIDER || 'gemini').toLowerCase();
 const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen3:4b';
 const GEMINI_MODEL = 'gemini-4-hydrogen';
+const GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
 
 function getGeminiClient(): GoogleGenAI {
   if (!process.env.GEMINI_API_KEY) {
@@ -30,6 +31,33 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
+async function generateGeminiContent(
+  ai: GoogleGenAI,
+  params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>
+) {
+  try {
+    return await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      ...params,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const isTransient = msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('429') || msg.includes('high demand');
+    if (isTransient) {
+      console.warn(`Primary model ${GEMINI_MODEL} temporarily busy; retrying with ${GEMINI_FALLBACK_MODEL}.`);
+      try {
+        return await ai.models.generateContent({
+          model: GEMINI_FALLBACK_MODEL,
+          ...params,
+        });
+      } catch {
+        throw new Error('The AI travel service is experiencing temporary high demand. Please try again in a few seconds.');
+      }
+    }
+    throw err;
+  }
+}
+
 export function getAiProviderStatus() {
   return {
     activeProvider: AI_PROVIDER === 'ollama' ? 'ollama' : 'gemini',
@@ -39,10 +67,20 @@ export function getAiProviderStatus() {
   };
 }
 
+function safeJsonParse<T>(raw: string): T {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned || '{}') as T;
+}
+
 // Optional Ollama adapter (for local founder deployment with Qwen3:4b)
 async function callOllamaChat(messages: Array<{ role: string; content: string }>, formatJson = false): Promise<string> {
+  const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?/i.test(OLLAMA_BASE_URL);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
+  const timeout = setTimeout(() => controller.abort(), isLocalhost ? 4000 : 25000);
   try {
     const res = await fetch(`${OLLAMA_BASE_URL.replace(/\/$/, '')}/api/chat`, {
       method: 'POST',
@@ -62,6 +100,26 @@ async function callOllamaChat(messages: Array<{ role: string; content: string }>
     return data.message?.content || '';
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+async function tryOllamaOrFallbackToGemini(
+  messages: Array<{ role: string; content: string }>,
+  formatJson: boolean
+): Promise<string | null> {
+  if (AI_PROVIDER !== 'ollama') return null;
+  try {
+    return await callOllamaChat(messages, formatJson);
+  } catch (err) {
+    if (process.env.GEMINI_API_KEY) {
+      console.warn(
+        `Ollama unreachable at ${OLLAMA_BASE_URL}; automatically falling back to Gemini (${GEMINI_MODEL}).`
+      );
+      return null;
+    }
+    throw new Error(
+      `Local Ollama (${OLLAMA_BASE_URL}) is unreachable and GEMINI_API_KEY is not configured. Start Ollama or configure GEMINI_API_KEY. (${err instanceof Error ? err.message : 'connection failed'})`
+    );
   }
 }
 
@@ -216,13 +274,12 @@ Do NOT invent destinations not in the list and do NOT fabricate live road condit
     explanations: Array<{ slug: string; whyItFits: string; practicalTip: string; uncertaintyNote: string }>;
   };
 
-  if (AI_PROVIDER === 'ollama') {
-    const raw = await callOllamaChat([{ role: 'user', content: prompt }], true);
-    parsed = JSON.parse(raw);
+  const ollamaRaw = await tryOllamaOrFallbackToGemini([{ role: 'user', content: prompt }], true);
+  if (ollamaRaw !== null) {
+    parsed = safeJsonParse(ollamaRaw);
   } else {
     const ai = getGeminiClient();
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
+    const response = await generateGeminiContent(ai, {
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -248,7 +305,7 @@ Do NOT invent destinations not in the list and do NOT fabricate live road condit
         },
       },
     });
-    parsed = JSON.parse((response.text || '{}').trim());
+    parsed = safeJsonParse(response.text || '{}');
   }
 
   return {
@@ -366,13 +423,12 @@ Rules:
 - Return valid JSON matching the schema.`;
 
   let rawJson: unknown;
-  if (AI_PROVIDER === 'ollama') {
-    const raw = await callOllamaChat([{ role: 'user', content: prompt }], true);
-    rawJson = JSON.parse(raw);
+  const ollamaItineraryRaw = await tryOllamaOrFallbackToGemini([{ role: 'user', content: prompt }], true);
+  if (ollamaItineraryRaw !== null) {
+    rawJson = safeJsonParse(ollamaItineraryRaw);
   } else {
     const ai = getGeminiClient();
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
+    const response = await generateGeminiContent(ai, {
       contents: prompt,
       config: {
         responseMimeType: 'application/json',
@@ -432,7 +488,7 @@ Rules:
         },
       },
     });
-    rawJson = JSON.parse((response.text || '{}').trim());
+    rawJson = safeJsonParse(response.text || '{}');
   }
 
   // Normalize timeOfDay & validate strictly with Zod
@@ -747,8 +803,10 @@ Current User Context:
       ...input.history.slice(-8).map((h) => ({ role: h.role, content: h.content })),
       { role: 'user', content: input.message },
     ];
-    const reply = await callOllamaChat(msgs, false);
-    return { reply, toolsExecuted, proposedUpdate };
+    const reply = await tryOllamaOrFallbackToGemini(msgs, false);
+    if (reply !== null) {
+      return { reply, toolsExecuted, proposedUpdate };
+    }
   }
 
   const ai = getGeminiClient();
@@ -762,8 +820,7 @@ Current User Context:
 
   // Up to 3 tool-calling rounds
   for (let round = 0; round < 3; round++) {
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
+    const response = await generateGeminiContent(ai, {
       contents: contents as never,
       config: {
         systemInstruction,
@@ -800,8 +857,7 @@ Current User Context:
   }
 
   // Final synthesis turn if tool rounds exhausted
-  const finalResp = await ai.models.generateContent({
-    model: GEMINI_MODEL,
+  const finalResp = await generateGeminiContent(ai, {
     contents: contents as never,
     config: { systemInstruction },
   });

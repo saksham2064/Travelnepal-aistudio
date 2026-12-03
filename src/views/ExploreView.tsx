@@ -16,9 +16,11 @@ import {
   formatCurrency,
   INTEREST_OPTIONS,
   searchAndRankDestinations,
+  type BudgetTier,
   type DestinationRecord,
 } from '../data/nepalData';
 import { useApp } from '../context/AppContext';
+import { parseApiResponse } from '../lib/apiClient';
 import { SafeImage } from '../components/SafeImage';
 import { NepalMap, type MapMarkerItem } from '../components/NepalMap';
 
@@ -158,10 +160,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           interests: selectedInterests.length > 0 ? selectedInterests : profile?.interests || [],
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not generate recommendation explanations.');
-      }
+      const data = await parseApiResponse<AiRecResult>(res);
       setAiResult(data);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Unable to reach AI advisor right now.');
@@ -470,7 +469,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           <div className="md:col-span-2">
             <select
               value={aiBudget}
-              onChange={(e) => setAiBudget(e.target.value)}
+              onChange={(e) => setAiBudget(e.target.value as BudgetTier)}
               aria-label="Budget level"
               className="w-full px-3 py-2.5 text-sm rounded-lg bg-slate-800 border border-slate-700 text-white"
             >

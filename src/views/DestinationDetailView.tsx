@@ -20,6 +20,7 @@ import {
   type WeatherData,
 } from '../data/nepalData';
 import { useApp } from '../context/AppContext';
+import { parseApiResponse } from '../lib/apiClient';
 import { SafeImage } from '../components/SafeImage';
 import { NepalMap, type MapMarkerItem } from '../components/NepalMap';
 import { CostEstimatorCard } from '../components/CostEstimatorCard';
@@ -89,9 +90,8 @@ export const DestinationDetailView: React.FC<DestinationDetailViewProps> = ({
     setWeatherLoading(true);
     setWeatherError(null);
     fetch(`/api/v1/weather?lat=${dest.lat}&lng=${dest.lng}&name=${encodeURIComponent(dest.name)}`)
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Weather unavailable');
+      .then((res) => parseApiResponse<WeatherData>(res))
+      .then((data) => {
         setWeather(data);
       })
       .catch((err) => {

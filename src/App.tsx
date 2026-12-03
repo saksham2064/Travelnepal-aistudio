@@ -364,7 +364,7 @@ function MainAppShell() {
                           onClick={() => openDestination(dest.slug)}
                           className="text-slate-900 hover:text-red-700"
                         >
-                          Full guide & weather &rarr;
+                          Full guide &amp; weather &rarr;
                         </button>
                         <button
                           type="button"
@@ -380,16 +380,16 @@ function MainAppShell() {
               </div>
             </section>
 
-            {/* Editorial Capability Band (Asymmetric, No Cliché 3-Icon Triad) */}
+            {/* Editorial Capability Band */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-7 bg-slate-900 text-white rounded-xl p-8 flex flex-col justify-between gap-6">
                 <div>
-                  <p className="text-xs text-slate-400">01. Trip Studio & AI Companion</p>
+                  <p className="text-xs text-slate-400">01. Trip Studio &amp; AI Companion</p>
                   <h2 className="mt-2 text-2xl font-semibold tracking-tight">
                     Generate day-by-day itineraries you control
                   </h2>
                   <p className="mt-2.5 text-sm text-slate-300 leading-relaxed max-w-xl">
-                    Build multi-stop Nepal trips with realistic mountain driving times, verified permit fees, and budget tiers in NPR, USD, EUR, GBP, AUD, or INR. Regenerate individual days and approve every AI change before saving.
+                    Build multi-stop Nepal trips with realistic mountain driving times, verified permit fees, and budget tiers in NPR, USD, EUR, GBP, AUD, or INR. Chat directly with your local Ollama qwen3:4b assistant with live streaming.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-3">
@@ -412,7 +412,7 @@ function MainAppShell() {
 
               <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-8 flex flex-col justify-between gap-6">
                 <div>
-                  <p className="text-xs text-slate-500">02. Local Ecosystem & Trail Resilience</p>
+                  <p className="text-xs text-slate-500">02. Local Ecosystem &amp; Trail Resilience</p>
                   <h2 className="mt-2 text-xl font-semibold tracking-tight text-slate-900">
                     Verified local stays, licensed guides, and offline trail access
                   </h2>
