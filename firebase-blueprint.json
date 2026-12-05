@@ -195,6 +195,81 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["actorId", "action", "targetCollection", "targetId", "summary", "createdAt"]
+    },
+    "UserWallet": {
+      "title": "UserWallet",
+      "description": "Separate user AI credit wallet and Pro subscription entitlement linked to Firebase UID.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plan_tier": { "type": "string", "enum": ["free", "pro"] },
+        "region_currency": { "type": "string", "enum": ["NPR", "USD"] },
+        "free_credits_balance": { "type": "integer" },
+        "paid_credits_balance": { "type": "integer" },
+        "credits_balance": { "type": "integer" },
+        "last_daily_claim": { "type": "string", "format": "date-time" },
+        "subscription_expires_at": { "type": "string", "format": "date-time" },
+        "payment_provider": { "type": "string", "enum": ["none", "qr_manual", "esewa", "khalti", "stripe"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "user_id",
+        "plan_tier",
+        "region_currency",
+        "free_credits_balance",
+        "paid_credits_balance",
+        "credits_balance",
+        "last_daily_claim",
+        "payment_provider",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProUpgradeRequest": {
+      "title": "ProUpgradeRequest",
+      "description": "User-submitted QR or gateway payment reference pending administrator verification for Pro upgrade.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user_email": { "type": "string", "format": "email", "maxLength": 160 },
+        "display_name": { "type": "string", "maxLength": 100 },
+        "region_currency": { "type": "string", "enum": ["NPR", "USD"] },
+        "amount_minor": { "type": "integer" },
+        "payment_method": { "type": "string", "enum": ["qr_manual", "esewa", "khalti", "stripe"] },
+        "reference_code": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "admin_note": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "user_id",
+        "user_email",
+        "display_name",
+        "region_currency",
+        "amount_minor",
+        "payment_method",
+        "reference_code",
+        "status",
+        "admin_note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomPrompt": {
+      "title": "CustomPrompt",
+      "description": "Pro-only saved custom AI travel persona and reusable starter prompt.",
+      "type": "object",
+      "properties": {
+        "owner_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 80 },
+        "system_note": { "type": "string", "maxLength": 600 },
+        "starter_text": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["owner_id", "title", "system_note", "starter_text", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -233,6 +308,18 @@
     "/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Immutable admin audit logs."
+    },
+    "/user_wallets/{userId}": {
+      "schema": { "$ref": "#/entities/UserWallet" },
+      "description": "Separate user AI credit wallet and Pro plan entitlement."
+    },
+    "/pro_upgrade_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ProUpgradeRequest" },
+      "description": "Pending and reviewed Pro subscription QR/gateway payment requests."
+    },
+    "/custom_prompts/{promptId}": {
+      "schema": { "$ref": "#/entities/CustomPrompt" },
+      "description": "Pro-only saved custom AI personas and prompts owned by a user."
     }
   }
 }

@@ -21,7 +21,14 @@ import {
   type TripRecord,
 } from '../data/nepalData';
 import { useApp } from '../context/AppContext';
+import { useWallet, type BillingMetaUpdate } from '../context/WalletContext';
 import { parseApiResponse } from '../lib/apiClient';
+import { CREDIT_COSTS } from '../lib/billingConfig';
+import {
+  downloadMarkdownFile,
+  formatTripToMarkdown,
+  printDocumentAsPdf,
+} from '../lib/exportUtils';
 import { NepalMap, type MapMarkerItem } from '../components/NepalMap';
 import { CostEstimatorCard } from '../components/CostEstimatorCard';
 
@@ -55,6 +62,15 @@ export const TripPlannerView: React.FC<TripPlannerViewProps> = ({
     deleteTrip,
     saveTripOffline,
   } = useApp();
+  const {
+    canUsePro,
+    requireProOrOpenModal,
+    getAuthHeaders,
+    handleAiBillingError,
+    syncBillingMeta,
+  } = useWallet();
+
+  const [priorityRouting, setPriorityRouting] = useState(false);
 
   const initialDates = defaultDateRange(profile?.tripDurationDays || 5);
 
@@ -209,9 +225,10 @@ export const TripPlannerView: React.FC<TripPlannerViewProps> = ({
     }
 
     try {
+      const authHeaders = await getAuthHeaders();
       const res = await fetch('/api/v1/ai/itinerary', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           title,
           startLocation,
@@ -227,13 +244,29 @@ export const TripPlannerView: React.FC<TripPlannerViewProps> = ({
           specialRequirements,
           regenerateDayNumber,
           existingDays: regenerateDayNumber ? days : undefined,
+          priority: priorityRouting && canUsePro,
         }),
       });
+      if (res.status === 402) {
+        const errPayload = (await res.json().catch(() => ({}))) as {
+          code?: string;
+          error?: string;
+          required?: number;
+          available?: number;
+          guestRemaining?: number;
+          feature?: string;
+        };
+        handleAiBillingError(res.status, errPayload);
+        setErrorMessage(errPayload.error || 'More AI credits are required for this action.');
+        return;
+      }
       const data = await parseApiResponse<{
         summary?: string;
         uncertaintyWarnings?: string[];
         days?: ItineraryDay[];
+        _billing?: BillingMetaUpdate;
       }>(res);
+      syncBillingMeta(data._billing);
 
       // Stage proposal so user explicitly approves before replacing saved itinerary
       setPendingProposal({
@@ -683,9 +716,28 @@ export const TripPlannerView: React.FC<TripPlannerViewProps> = ({
         </div>
 
         <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
-          <p className="text-xs text-slate-500">
-            AI drafts are validated for date range, non-negative costs, and realistic Nepal transit times—and always await your approval before saving.
-          </p>
+          <div className="space-y-1.5">
+            <p className="text-xs text-slate-500">
+              AI drafts are validated for date range, non-negative costs, and realistic Nepal transit times—and always await your approval before saving.
+            </p>
+            <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={priorityRouting && canUsePro}
+                onChange={(e) => {
+                  if (!requireProOrOpenModal('priority_routing')) return;
+                  setPriorityRouting(e.target.checked);
+                }}
+                className="rounded border-slate-300 text-red-700 focus:ring-red-700"
+              />
+              <span>Priority AI model routing (deeper reasoning)</span>
+              {!canUsePro && (
+                <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
+                  PRO
+                </span>
+              )}
+            </label>
+          </div>
           <button
             type="button"
             onClick={() => handleGenerateItinerary()}
@@ -693,7 +745,9 @@ export const TripPlannerView: React.FC<TripPlannerViewProps> = ({
             className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-red-700 rounded-lg hover:bg-red-800 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Sparkles className="w-4 h-4" />
-            {aiGenerating ? 'Generating itinerary...' : `Generate ${tripDaysCount}-day AI itinerary`}
+            {aiGenerating
+              ? 'Generating itinerary...'
+              : `Generate ${tripDaysCount}-day AI itinerary (${CREDIT_COSTS.ADVANCED_FULL_ITINERARY} cr)`}
           </button>
         </div>
       </section>
@@ -773,6 +827,84 @@ export const TripPlannerView: React.FC<TripPlannerViewProps> = ({
               {formatCurrency(estimatedTotalNpr, currency)}
             </p>
           </div>
+          {days.length > 0 && (
+            <div className="no-print flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!requireProOrOpenModal('export_pdf_md')) return;
+                  const md = formatTripToMarkdown({
+                    id: activeTripId || 'draft',
+                    ownerId: user?.uid || 'guest',
+                    title,
+                    startLocation,
+                    region: 'Nepal',
+                    destinationSlugs: selectedSlugs,
+                    startDate,
+                    endDate,
+                    travelers,
+                    budgetTier,
+                    currency,
+                    estimatedTotalNpr,
+                    interests,
+                    travelStyle,
+                    transportPref,
+                    accommodationPref,
+                    specialRequirements,
+                    days,
+                    status: 'planned',
+                  });
+                  downloadMarkdownFile(title, md);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export .md</span>
+                {!canUsePro && (
+                  <span className="text-[9px] font-bold uppercase px-1 py-0.25 rounded bg-red-50 text-red-700 border border-red-200">
+                    PRO
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!requireProOrOpenModal('export_pdf_md')) return;
+                  const md = formatTripToMarkdown({
+                    id: activeTripId || 'draft',
+                    ownerId: user?.uid || 'guest',
+                    title,
+                    startLocation,
+                    region: 'Nepal',
+                    destinationSlugs: selectedSlugs,
+                    startDate,
+                    endDate,
+                    travelers,
+                    budgetTier,
+                    currency,
+                    estimatedTotalNpr,
+                    interests,
+                    travelStyle,
+                    transportPref,
+                    accommodationPref,
+                    specialRequirements,
+                    days,
+                    status: 'planned',
+                  });
+                  printDocumentAsPdf(title, md);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Export PDF</span>
+                {!canUsePro && (
+                  <span className="text-[9px] font-bold uppercase px-1 py-0.25 rounded bg-red-50 text-red-700 border border-red-200">
+                    PRO
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
         </div>
 
         {days.length === 0 ? (
@@ -824,7 +956,7 @@ export const TripPlannerView: React.FC<TripPlannerViewProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-slate-200 rounded-md text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${regeneratingDay === day.dayNumber ? 'animate-spin' : ''}`} />
-                      Regenerate day
+                      Regenerate ({CREDIT_COSTS.STANDARD_REGENERATE_DAY} cr)
                     </button>
                     <button
                       type="button"

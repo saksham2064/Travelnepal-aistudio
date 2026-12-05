@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Building2, LogOut, Shield, SlidersHorizontal, Trash2, User } from 'lucide-react';
+import { Building2, Coins, Crown, Gift, LogOut, Shield, SlidersHorizontal, Trash2, User } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useWallet } from '../context/WalletContext';
+import { PRO_PRICING, WALLET_CONSTANTS } from '../lib/billingConfig';
 import { OnboardingPanel } from '../components/OnboardingPanel';
 
 interface AccountViewProps {
@@ -27,8 +29,24 @@ export const AccountView: React.FC<AccountViewProps> = ({
     deleteAccountProfile,
   } = useApp();
 
+  const {
+    wallet,
+    isPro,
+    regionCurrency,
+    setRegionCurrency,
+    dailyClaimInfo,
+    claimDailyCredits,
+    upgradeRequests,
+    openUpgradeModal,
+  } = useWallet();
+
   const [editingPrefs, setEditingPrefs] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [claimingDaily, setClaimingDaily] = useState(false);
+  const [claimFeedback, setClaimFeedback] = useState<string | null>(null);
+
+  const myUpgradeRequests = user ? upgradeRequests.filter((r) => r.user_id === user.uid) : [];
+  const planPricing = PRO_PRICING[regionCurrency];
 
   const savedDests = destinations.filter((d) => savedSlugs.includes(d.slug));
 
@@ -110,6 +128,166 @@ export const AccountView: React.FC<AccountViewProps> = ({
           onSkip={() => setEditingPrefs(false)}
         />
       )}
+
+      {/* AI Credits & Pro Subscription Wallet */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              {isPro ? (
+                <Crown className="w-4 h-4 text-red-700" />
+              ) : (
+                <Coins className="w-4 h-4 text-teal-700" />
+              )}
+              <h2 className="text-base font-semibold text-slate-900">AI Credits &amp; Subscription</h2>
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                  isPro
+                    ? 'bg-red-700 text-white'
+                    : 'bg-slate-100 text-slate-700 border border-slate-200'
+                }`}
+              >
+                {isPro ? 'PRO PLAN' : 'FREE PLAN'}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              {isPro && wallet?.subscription_expires_at_iso
+                ? `Pro active through ${new Date(wallet.subscription_expires_at_iso).toLocaleDateString()}. Local Ollama stays free (0 cr).`
+                : `Free bucket fills with +${WALLET_CONSTANTS.DAILY_LOGIN_CREDITS} daily login credits (capped at ${WALLET_CONSTANTS.FREE_BUCKET_CAP}). Local Ollama stays free (0 cr).`}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => void setRegionCurrency('NPR')}
+                className={`px-2.5 py-1 rounded-md font-medium ${
+                  regionCurrency === 'NPR' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                }`}
+              >
+                Nepal · NPR 449
+              </button>
+              <button
+                type="button"
+                onClick={() => void setRegionCurrency('USD')}
+                className={`px-2.5 py-1 rounded-md font-medium ${
+                  regionCurrency === 'USD' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                }`}
+              >
+                Abroad · $19.99
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => openUpgradeModal({ reason: 'manual' })}
+              className="px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors"
+            >
+              {isPro ? 'Extend / Manage Pro' : `Upgrade · ${planPricing.amountDisplay}/mo`}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div className="text-xs text-slate-500">Total available credits</div>
+            <div className="mt-1 text-2xl font-bold text-slate-900 font-mono tabular-nums">
+              {(wallet?.credits_balance ?? 0).toLocaleString()}
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div className="text-xs text-slate-500">Free daily bucket (spent first)</div>
+            <div className="mt-1 text-2xl font-bold text-slate-900 font-mono tabular-nums">
+              {wallet?.free_credits_balance ?? 0}
+              <span className="text-sm font-normal text-slate-400">
+                {' '}
+                / {WALLET_CONSTANTS.FREE_BUCKET_CAP}
+              </span>
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div className="text-xs text-slate-500">Paid Pro credits</div>
+            <div className="mt-1 text-2xl font-bold text-slate-900 font-mono tabular-nums">
+              {(wallet?.paid_credits_balance ?? 0).toLocaleString()}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs">
+          <div className="flex items-center gap-2 text-slate-600">
+            <Gift className="w-4 h-4 text-teal-700" />
+            <span>
+              {dailyClaimInfo.eligible && !dailyClaimInfo.atCap
+                ? `Your +${dailyClaimInfo.granted} daily login bonus is ready to claim.`
+                : dailyClaimInfo.atCap
+                  ? `Free bucket is full (${WALLET_CONSTANTS.FREE_BUCKET_CAP}/${WALLET_CONSTANTS.FREE_BUCKET_CAP}).`
+                  : `Next +${WALLET_CONSTANTS.DAILY_LOGIN_CREDITS} daily bonus unlocks in ~${Math.max(1, Math.ceil(dailyClaimInfo.msUntilNextClaim / 3600000))}h.`}
+            </span>
+          </div>
+          {dailyClaimInfo.eligible && !dailyClaimInfo.atCap && (
+            <button
+              type="button"
+              disabled={claimingDaily}
+              onClick={async () => {
+                setClaimingDaily(true);
+                setClaimFeedback(null);
+                try {
+                  const res = await claimDailyCredits();
+                  setClaimFeedback(
+                    res.claimed
+                      ? `Claimed +${res.amount} daily login credits.`
+                      : res.reason || 'Unable to claim yet.'
+                  );
+                } finally {
+                  setClaimingDaily(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg bg-teal-700 text-white font-semibold hover:bg-teal-800 disabled:opacity-50"
+            >
+              {claimingDaily ? 'Claiming…' : `Claim +${dailyClaimInfo.granted} credits`}
+            </button>
+          )}
+        </div>
+
+        {claimFeedback && (
+          <p className="text-xs text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-3 py-2">
+            {claimFeedback}
+          </p>
+        )}
+
+        {myUpgradeRequests.length > 0 && (
+          <div className="pt-3 border-t border-slate-100 space-y-2">
+            <h3 className="text-xs font-semibold text-slate-700">Your Pro upgrade requests</h3>
+            <div className="divide-y divide-slate-100 text-xs">
+              {myUpgradeRequests.slice(0, 5).map((req) => (
+                <div key={req.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {req.reference_code}
+                    </span>{' '}
+                    <span className="text-slate-500">
+                      · {req.region_currency === 'NPR' ? 'NPR 449' : '$19.99'} via {req.payment_method}
+                    </span>
+                    {req.admin_note && (
+                      <span className="text-slate-600"> — {req.admin_note}</span>
+                    )}
+                  </div>
+                  <span
+                    className={`uppercase font-semibold text-[10px] px-2 py-0.5 rounded ${
+                      req.status === 'approved'
+                        ? 'bg-teal-50 text-teal-800 border border-teal-200'
+                        : req.status === 'rejected'
+                          ? 'bg-red-50 text-red-800 border border-red-200'
+                          : 'bg-amber-50 text-amber-900 border border-amber-200'
+                    }`}
+                  >
+                    {req.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Account Type Toggle */}
       <section className="bg-white border border-slate-200 rounded-xl p-6">

@@ -923,6 +923,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (patch.facilities !== undefined) updatePayload.facilities = patch.facilities.slice(0, 20);
     if (patch.services !== undefined) updatePayload.services = patch.services.slice(0, 20);
     if (patch.availabilityNote !== undefined) updatePayload.availabilityNote = patch.availabilityNote.slice(0, 200);
+    if (patch.lat !== undefined && Number.isFinite(patch.lat)) {
+      updatePayload.lat = Math.min(31, Math.max(26, patch.lat));
+    }
+    if (patch.lng !== undefined && Number.isFinite(patch.lng)) {
+      updatePayload.lng = Math.min(89, Math.max(80, patch.lng));
+    }
+    if (patch.imageUrl !== undefined && patch.imageUrl.trim()) {
+      updatePayload.imageUrl = patch.imageUrl.trim().slice(0, 500);
+    }
     try {
       await updateDoc(doc(db, 'businesses', id), updatePayload);
     } catch (error) {

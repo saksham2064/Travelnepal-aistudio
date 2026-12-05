@@ -14,12 +14,26 @@ import {
   type CurrencyCode,
 } from './src/data/nepalData.ts';
 import {
+  analyzeUploadedTravelNotes,
+  checkServerOllamaStatus,
   fetchLiveNepalWeather,
   generateRecommendationExplanation,
   generateStructuredItinerary,
   getAiProviderStatus,
   runTravelAssistant,
+  streamAssistantResponse,
+  type AssistantStreamEvent,
 } from './server/aiService.ts';
+import {
+  CREDIT_COSTS,
+  PRO_PRICING,
+  WALLET_CONSTANTS,
+  detectRegionCurrency,
+} from './src/lib/billingConfig.ts';
+import {
+  checkAiCreditAccess,
+  getGuestRemaining,
+} from './server/creditService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -66,6 +80,48 @@ async function startServer() {
       version: 'v1',
       ai: getAiProviderStatus(),
       timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Backend Ollama Status Check (server-side probe to server-configured OLLAMA_BASE_URL only)
+  app.get('/api/v1/ollama/status', async (_req, res) => {
+    const status = await checkServerOllamaStatus();
+    res.json(status);
+  });
+
+  // Geo-Targeted Pricing & Gateway Readiness (never exposes secrets)
+  app.get('/api/v1/billing/region', (req, res) => {
+    const countryHeader =
+      (typeof req.headers['x-appengine-country'] === 'string' && req.headers['x-appengine-country']) ||
+      (typeof req.headers['cf-ipcountry'] === 'string' && req.headers['cf-ipcountry']) ||
+      (typeof req.headers['x-vercel-ip-country'] === 'string' && req.headers['x-vercel-ip-country']) ||
+      null;
+    const tz =
+      typeof req.query.tz === 'string'
+        ? req.query.tz.slice(0, 80)
+        : typeof req.headers['x-user-timezone'] === 'string'
+          ? req.headers['x-user-timezone'].slice(0, 80)
+          : null;
+    const locale =
+      typeof req.query.locale === 'string'
+        ? req.query.locale.slice(0, 60)
+        : typeof req.headers['accept-language'] === 'string'
+          ? req.headers['accept-language'].slice(0, 60)
+          : null;
+
+    const detected = detectRegionCurrency({
+      countryHeader,
+      timezone: tz,
+      locale,
+    });
+
+    res.json({
+      currency: detected.currency,
+      detectedBy: detected.detectedBy,
+      pricing: PRO_PRICING,
+      guestRemaining: getGuestRemaining(req),
+      guestLimit: WALLET_CONSTANTS.GUEST_FREE_ACTIONS,
+      creditCosts: CREDIT_COSTS,
     });
   });
 
@@ -170,13 +226,14 @@ async function startServer() {
     return res.json(result);
   });
 
-  // AI Personalized Recommendations Explanation
+  // AI Personalized Recommendations Explanation (1 credit)
   const RecommendationSchema = z.object({
     queryText: z.string().max(500).default(''),
     budgetTier: z.string().max(30).optional(),
     days: z.number().int().min(1).max(30).optional(),
     interests: z.array(z.string().max(50)).max(20).optional(),
     season: z.string().max(30).optional(),
+    priority: z.boolean().optional(),
   });
 
   app.post('/api/v1/ai/recommendations', async (req, res) => {
@@ -184,9 +241,30 @@ async function startServer() {
     if (!parsed.success) {
       return res.status(400).json({ error: 'Invalid recommendation query' });
     }
+
+    const gate = await checkAiCreditAccess(req, {
+      cost: CREDIT_COSTS.STANDARD_RECOMMENDATION,
+      requestPriority: parsed.data.priority,
+      featureName: 'AI Recommendations',
+    });
+    if (!gate.ok) {
+      return res.status(gate.status).json({
+        error: gate.message,
+        code: gate.code,
+        required: gate.required,
+        available: gate.available,
+        guestRemaining: gate.guestRemaining,
+        feature: gate.feature,
+      });
+    }
+
     try {
-      const data = await generateRecommendationExplanation(parsed.data);
-      return res.json(data);
+      const data = await generateRecommendationExplanation({
+        ...parsed.data,
+        priority: gate.priorityActive,
+      });
+      const billing = await gate.commit();
+      return res.json({ ...data, _billing: billing });
     } catch (error) {
       console.error('AI recommendation error:', error);
       return res.status(502).json({
@@ -195,7 +273,7 @@ async function startServer() {
     }
   });
 
-  // AI Itinerary Generation & Single-Day Regeneration
+  // AI Itinerary Generation (3 credits full) & Single-Day Regeneration (1 credit)
   const ItineraryRequestSchema = z.object({
     title: z.string().min(2).max(120),
     startLocation: z.string().min(2).max(100),
@@ -211,6 +289,7 @@ async function startServer() {
     specialRequirements: z.string().max(400).optional(),
     regenerateDayNumber: z.number().int().min(1).max(14).optional(),
     existingDays: z.array(z.any()).max(30).optional(),
+    priority: z.boolean().optional(),
   });
 
   app.post('/api/v1/ai/itinerary', async (req, res) => {
@@ -221,9 +300,31 @@ async function startServer() {
     if (new Date(parsed.data.endDate) < new Date(parsed.data.startDate)) {
       return res.status(400).json({ error: 'End date must be on or after start date.' });
     }
+
+    const isSingleDay = typeof parsed.data.regenerateDayNumber === 'number';
+    const gate = await checkAiCreditAccess(req, {
+      cost: isSingleDay ? CREDIT_COSTS.STANDARD_REGENERATE_DAY : CREDIT_COSTS.ADVANCED_FULL_ITINERARY,
+      requestPriority: parsed.data.priority,
+      featureName: isSingleDay ? 'Regenerate Trip Day' : 'Full AI Itinerary',
+    });
+    if (!gate.ok) {
+      return res.status(gate.status).json({
+        error: gate.message,
+        code: gate.code,
+        required: gate.required,
+        available: gate.available,
+        guestRemaining: gate.guestRemaining,
+        feature: gate.feature,
+      });
+    }
+
     try {
-      const itinerary = await generateStructuredItinerary(parsed.data);
-      return res.json(itinerary);
+      const itinerary = await generateStructuredItinerary({
+        ...parsed.data,
+        priority: gate.priorityActive,
+      });
+      const billing = await gate.commit();
+      return res.json({ ...itinerary, _billing: billing });
     } catch (error) {
       console.error('AI itinerary error:', error);
       return res.status(502).json({
@@ -232,7 +333,7 @@ async function startServer() {
     }
   });
 
-  // AI Travel Assistant with Backend Tools
+  // AI Travel Assistant with Backend Tools (1 credit)
   const AssistantRequestSchema = z.object({
     message: z.string().min(1).max(1500),
     history: z
@@ -244,6 +345,7 @@ async function startServer() {
       )
       .max(20)
       .default([]),
+    priority: z.boolean().optional(),
     userContext: z
       .object({
         interests: z.array(z.string().max(50)).max(25).optional(),
@@ -255,18 +357,215 @@ async function startServer() {
       .optional(),
   });
 
+  const AssistantStreamSchema = AssistantRequestSchema.extend({
+    providerMode: z.enum(['ollama', 'cloud', 'auto']).default('ollama'),
+    customPersonaNote: z.string().max(600).optional(),
+  });
+
   app.post('/api/v1/ai/assistant', async (req, res) => {
     const parsed = AssistantRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: 'Invalid assistant message payload' });
     }
+
+    const gate = await checkAiCreditAccess(req, {
+      cost: CREDIT_COSTS.STANDARD_ASSISTANT,
+      requestPriority: parsed.data.priority,
+      featureName: 'AI Travel Assistant',
+    });
+    if (!gate.ok) {
+      return res.status(gate.status).json({
+        error: gate.message,
+        code: gate.code,
+        required: gate.required,
+        available: gate.available,
+        guestRemaining: gate.guestRemaining,
+        feature: gate.feature,
+      });
+    }
+
     try {
-      const result = await runTravelAssistant(parsed.data);
-      return res.json(result);
+      const result = await runTravelAssistant({
+        ...parsed.data,
+        priority: gate.priorityActive,
+      });
+      const billing = await gate.commit();
+      return res.json({ ...result, _billing: billing });
     } catch (error) {
       console.error('AI assistant error:', error);
       return res.status(502).json({
         error: error instanceof Error ? error.message : 'Travel assistant is temporarily unavailable.',
+      });
+    }
+  });
+
+  // Streaming Backend Proxy for Local Ollama (FREE, 0 credits) & Cloud AI (1 credit)
+  app.post('/api/v1/ai/assistant/stream', async (req, res) => {
+    const parsed = AssistantStreamSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid streaming assistant message payload' });
+    }
+
+    const requestedMode = parsed.data.providerMode;
+    const hasCustomPersona = Boolean(parsed.data.customPersonaNote && parsed.data.customPersonaNote.trim());
+    let effectiveProviderMode: 'ollama' | 'cloud' | 'auto' = requestedMode;
+
+    // Pre-check credit balance BEFORE flushing NDJSON headers so insufficient balance returns clean HTTP 402 JSON
+    let gate = await checkAiCreditAccess(req, {
+      cost: CREDIT_COSTS.STANDARD_ASSISTANT,
+      bypassForLocalOllama: requestedMode === 'ollama',
+      requirePro: hasCustomPersona && requestedMode !== 'ollama',
+      requestPriority: parsed.data.priority,
+      featureName: hasCustomPersona ? 'Saved Custom Prompts & Personas' : 'Cloud AI Assistant',
+    });
+
+    // If user chose 'auto' and Cloud credits are exhausted, still let free local Ollama run if healthy
+    if (!gate.ok && requestedMode === 'auto' && !hasCustomPersona) {
+      const ollamaStatus = await checkServerOllamaStatus();
+      if (ollamaStatus.reachable && ollamaStatus.modelAvailable) {
+        effectiveProviderMode = 'ollama';
+        gate = await checkAiCreditAccess(req, {
+          cost: 0,
+          bypassForLocalOllama: true,
+        });
+      }
+    }
+
+    if (!gate.ok) {
+      return res.status(gate.status).json({
+        error: gate.message,
+        code: gate.code,
+        required: gate.required,
+        available: gate.available,
+        guestRemaining: gate.guestRemaining,
+        feature: gate.feature,
+      });
+    }
+
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+
+    const abortController = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    });
+
+    let emittedTokens = false;
+    let usedCloudProvider = false;
+    let streamErrored = false;
+
+    const emit = (event: AssistantStreamEvent) => {
+      if (event.type === 'token' && event.text.length > 0) {
+        emittedTokens = true;
+      } else if (event.type === 'meta') {
+        usedCloudProvider = event.provider === 'gemini';
+      } else if (event.type === 'error') {
+        streamErrored = true;
+      }
+      if (res.writableEnded || abortController.signal.aborted) return;
+      res.write(`${JSON.stringify(event)}\n`);
+    };
+
+    try {
+      await streamAssistantResponse(
+        {
+          ...parsed.data,
+          providerMode: effectiveProviderMode,
+          priority: gate.priorityActive,
+          customPersonaNote: gate.isPro || effectiveProviderMode === 'ollama' ? parsed.data.customPersonaNote : undefined,
+        },
+        emit,
+        abortController.signal
+      );
+
+      // Deduct credit atomically ONLY AFTER a clean Cloud AI response emitted tokens
+      if (emittedTokens && usedCloudProvider && !streamErrored && !abortController.signal.aborted) {
+        const billing = await gate.commit();
+        emit({
+          type: 'credits',
+          deducted: billing.deducted,
+          creditsRemaining: billing.creditsRemaining,
+          freeRemaining: billing.freeRemaining,
+          paidRemaining: billing.paidRemaining,
+          guestRemaining: billing.guestRemaining,
+        });
+      }
+    } catch (error) {
+      if (!abortController.signal.aborted) {
+        emit({
+          type: 'error',
+          code: 'STREAM_PARSE_ERROR',
+          cloudFallbackAvailable: Boolean(process.env.GEMINI_API_KEY),
+          message:
+            error instanceof Error ? error.message : 'Streaming assistant encountered an unexpected error.',
+        });
+      }
+    } finally {
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
+
+  // Heavy Pro Action: File / Bulk Travel Notes Upload Analysis (5 credits, Pro Only)
+  const FileAnalyzeSchema = z.object({
+    filename: z
+      .string()
+      .min(1)
+      .max(120)
+      .refine((name) => /\.(txt|md|csv|json)$/i.test(name.trim()), {
+        message: 'Only .txt, .md, .csv, or .json files are supported.',
+      }),
+    content: z.string().min(10, 'File must contain at least 10 characters.').max(20000, 'File exceeds 20,000 character limit.'),
+    instruction: z.string().max(400).optional(),
+    priority: z.boolean().optional(),
+  });
+
+  app.post('/api/v1/ai/analyze-file', async (req, res) => {
+    const parsed = FileAnalyzeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid file upload payload.',
+      });
+    }
+
+    const gate = await checkAiCreditAccess(req, {
+      cost: CREDIT_COSTS.HEAVY_FILE_ANALYSIS,
+      requirePro: true,
+      requestPriority: parsed.data.priority ?? true,
+      featureName: 'File & Bulk Notes Upload',
+    });
+    if (!gate.ok) {
+      return res.status(gate.status).json({
+        error: gate.message,
+        code: gate.code,
+        required: gate.required,
+        available: gate.available,
+        guestRemaining: gate.guestRemaining,
+        feature: gate.feature,
+      });
+    }
+
+    try {
+      const result = await analyzeUploadedTravelNotes({
+        filename: parsed.data.filename,
+        content: parsed.data.content,
+        instruction: parsed.data.instruction,
+        priority: gate.priorityActive,
+      });
+      const billing = await gate.commit();
+      return res.json({ ...result, _billing: billing });
+    } catch (error) {
+      console.error('AI file analysis error:', error);
+      return res.status(502).json({
+        error: error instanceof Error ? error.message : 'Unable to analyze uploaded file right now.',
       });
     }
   });

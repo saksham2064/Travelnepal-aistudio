@@ -20,7 +20,9 @@ import {
   type DestinationRecord,
 } from '../data/nepalData';
 import { useApp } from '../context/AppContext';
+import { useWallet, type BillingMetaUpdate } from '../context/WalletContext';
 import { parseApiResponse } from '../lib/apiClient';
+import { CREDIT_COSTS } from '../lib/billingConfig';
 import { SafeImage } from '../components/SafeImage';
 import { NepalMap, type MapMarkerItem } from '../components/NepalMap';
 
@@ -62,6 +64,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   onStartTripWithDestination,
 }) => {
   const { destinations, profile, savedSlugs, toggleSaveDestination, isOnline } = useApp();
+  const { getAuthHeaders, handleAiBillingError, syncBillingMeta, canUsePro } = useWallet();
 
   const [queryText, setQueryText] = useState(initialQuery);
   const [region, setRegion] = useState('all');
@@ -149,18 +152,34 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
     setAiLoading(true);
     setAiError(null);
     try {
+      const authHeaders = await getAuthHeaders();
       const res = await fetch('/api/v1/ai/recommendations', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           queryText: aiPrompt || queryText || 'Best Nepal destinations matching my preferences',
           days: aiDays,
           budgetTier: aiBudget || undefined,
           season: season !== 'all' ? season : undefined,
           interests: selectedInterests.length > 0 ? selectedInterests : profile?.interests || [],
+          priority: canUsePro,
         }),
       });
-      const data = await parseApiResponse<AiRecResult>(res);
+      if (res.status === 402) {
+        const errPayload = (await res.json().catch(() => ({}))) as {
+          code?: string;
+          error?: string;
+          required?: number;
+          available?: number;
+          guestRemaining?: number;
+          feature?: string;
+        };
+        handleAiBillingError(res.status, errPayload);
+        setAiError(errPayload.error || 'More AI credits required for this recommendation.');
+        return;
+      }
+      const data = await parseApiResponse<AiRecResult & { _billing?: BillingMetaUpdate }>(res);
+      syncBillingMeta(data._billing);
       setAiResult(data);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Unable to reach AI advisor right now.');
@@ -483,7 +502,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             disabled={aiLoading}
             className="md:col-span-2 px-4 py-2.5 text-sm font-medium bg-red-700 hover:bg-red-600 text-white rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
           >
-            {aiLoading ? 'Matching...' : 'Explain matches'}
+            {aiLoading ? 'Matching...' : `Explain (${CREDIT_COSTS.STANDARD_RECOMMENDATION} cr)`}
           </button>
         </form>
 

@@ -15,11 +15,14 @@ import {
   type TripRecord,
 } from './data/nepalData';
 import { AppProvider, useApp } from './context/AppContext';
+import { WalletProvider, useWallet } from './context/WalletContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SafeImage } from './components/SafeImage';
 import { OnboardingPanel } from './components/OnboardingPanel';
 import { OfflineBanner } from './components/OfflineBanner';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { HeaderWalletButton } from './components/HeaderWalletButton';
+import { UpgradeModal } from './components/UpgradeModal';
 import { ExploreView } from './views/ExploreView';
 import { DestinationDetailView } from './views/DestinationDetailView';
 import { TripPlannerView } from './views/TripPlannerView';
@@ -46,6 +49,7 @@ const QUICK_SEARCH_WORDS = ['Mountain', 'Snow', 'Lake', 'Trekking', 'Culture', '
 
 function MainAppShell() {
   const { user, isAdmin, profile, destinations, signInWithGoogle } = useApp();
+  const { dailyBonusNotice, dismissDailyBonusNotice } = useWallet();
 
   const [route, setRoute] = useState<PageRoute>('home');
   const [selectedDestSlug, setSelectedDestSlug] = useState<string>('pokhara-phewa-lake');
@@ -134,8 +138,9 @@ function MainAppShell() {
             ))}
           </nav>
 
-          {/* Zone 3: 1 Primary Action */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Zone 3: Credit Wallet Badge + Primary Account Action */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <HeaderWalletButton />
             {user ? (
               <button
                 type="button"
@@ -193,6 +198,22 @@ function MainAppShell() {
           </div>
         )}
       </header>
+
+      {dailyBonusNotice && (
+        <div className="no-print bg-teal-50 border-b border-teal-200 text-teal-950">
+          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs">
+            <span className="font-medium">{dailyBonusNotice}</span>
+            <button
+              type="button"
+              onClick={dismissDailyBonusNotice}
+              className="p-1 text-teal-700 hover:text-teal-950 rounded"
+              aria-label="Dismiss credit bonus notice"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Content Container */}
       <main className="flex-1 w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-8 md:py-10">
@@ -535,6 +556,7 @@ function MainAppShell() {
       </footer>
 
       <OfflineBanner />
+      <UpgradeModal />
     </div>
   );
 }
@@ -543,7 +565,9 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AppProvider>
-        <MainAppShell />
+        <WalletProvider>
+          <MainAppShell />
+        </WalletProvider>
       </AppProvider>
     </ErrorBoundary>
   );

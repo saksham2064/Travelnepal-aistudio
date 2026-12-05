@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   BarChart3,
   Check,
+  Crown,
   FileText,
   MapPin,
   Shield,
@@ -10,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useWallet } from '../context/WalletContext';
 
 export const AdminDashboardView: React.FC = () => {
   const {
@@ -28,8 +30,12 @@ export const AdminDashboardView: React.FC = () => {
     adminUpsertDestination,
   } = useApp();
 
-  const [tab, setTab] = useState<'analytics' | 'businesses' | 'reports' | 'reviews' | 'destinations' | 'audit'>('analytics');
+  const { upgradeRequests, adminReviewUpgradeRequest } = useWallet();
+
+  const [tab, setTab] = useState<'analytics' | 'businesses' | 'pro_requests' | 'reports' | 'reviews' | 'destinations' | 'audit'>('analytics');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [noteByReqId, setNoteByReqId] = useState<Record<string, string>>({});
+  const [busyReqId, setBusyReqId] = useState<string | null>(null);
 
   if (!user) {
     return (
@@ -63,6 +69,7 @@ export const AdminDashboardView: React.FC = () => {
   }
 
   const pendingBusinesses = businesses.filter((b) => b.verificationStatus === 'pending');
+  const pendingProRequests = upgradeRequests.filter((r) => r.status === 'pending');
   const openReports = reports.filter((r) => r.status === 'open');
   const categoryBreakdown = Object.entries(
     businesses.reduce<Record<string, number>>((acc, b) => {
@@ -86,6 +93,7 @@ export const AdminDashboardView: React.FC = () => {
             [
               { id: 'analytics', label: 'Analytics' },
               { id: 'businesses', label: `Businesses (${pendingBusinesses.length})` },
+              { id: 'pro_requests', label: `Pro Requests (${pendingProRequests.length})` },
               { id: 'reports', label: `Reports (${openReports.length})` },
               { id: 'reviews', label: 'Reviews' },
               { id: 'destinations', label: 'Destinations' },
@@ -370,6 +378,130 @@ export const AdminDashboardView: React.FC = () => {
               </div>
             ))}
           </div>
+        </section>
+      )}
+
+      {tab === 'pro_requests' && (
+        <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Crown className="w-4 h-4 text-red-700" />
+              <h2 className="text-lg font-semibold text-slate-900">
+                Pro Subscription Payment Requests ({upgradeRequests.length})
+              </h2>
+            </div>
+            <p className="text-xs text-slate-500">
+              Approving grants +2,500 paid credits and activates Pro for 30 days.
+            </p>
+          </div>
+
+          {upgradeRequests.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              No Pro upgrade payment references submitted yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {upgradeRequests.map((req) => (
+                <div key={req.id} className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="space-y-1 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-900">
+                        {req.display_name}
+                      </span>
+                      <span className="text-slate-500">{req.user_email}</span>
+                      <span
+                        className={`uppercase font-semibold text-[10px] px-2 py-0.5 rounded ${
+                          req.status === 'approved'
+                            ? 'bg-teal-50 text-teal-800 border border-teal-200'
+                            : req.status === 'rejected'
+                              ? 'bg-red-50 text-red-800 border border-red-200'
+                              : 'bg-amber-50 text-amber-900 border border-amber-200'
+                        }`}
+                      >
+                        {req.status}
+                      </span>
+                    </div>
+                    <div className="text-slate-700 font-mono tabular-nums">
+                      {req.region_currency === 'NPR' ? 'NPR 449' : '$19.99 USD'} · {req.payment_method} · Ref:{' '}
+                      <strong>{req.reference_code}</strong>
+                    </div>
+                    <div className="text-slate-400 font-mono-num">
+                      Submitted {req.createdAtIso.slice(0, 19).replace('T', ' ')}
+                    </div>
+                    {req.admin_note && (
+                      <div className="text-slate-600">Note: {req.admin_note}</div>
+                    )}
+                  </div>
+
+                  {req.status === 'pending' && (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="Optional note..."
+                        value={noteByReqId[req.id] || ''}
+                        onChange={(e) =>
+                          setNoteByReqId((prev) => ({ ...prev, [req.id]: e.target.value }))
+                        }
+                        className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={busyReqId === req.id}
+                        onClick={async () => {
+                          setBusyReqId(req.id);
+                          try {
+                            await adminReviewUpgradeRequest(
+                              req.id,
+                              'approved',
+                              noteByReqId[req.id] || 'Verified by admin'
+                            );
+                            setStatusNotice(
+                              `Approved Pro plan (+2,500 credits / 30 days) for ${req.user_email}.`
+                            );
+                          } catch (err) {
+                            setStatusNotice(
+                              err instanceof Error ? err.message : 'Unable to approve request.'
+                            );
+                          } finally {
+                            setBusyReqId(null);
+                          }
+                        }}
+                        className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md disabled:opacity-50 whitespace-nowrap"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        Approve Pro
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyReqId === req.id}
+                        onClick={async () => {
+                          setBusyReqId(req.id);
+                          try {
+                            await adminReviewUpgradeRequest(
+                              req.id,
+                              'rejected',
+                              noteByReqId[req.id] || 'Reference could not be verified'
+                            );
+                            setStatusNotice(`Rejected Pro request from ${req.user_email}.`);
+                          } catch (err) {
+                            setStatusNotice(
+                              err instanceof Error ? err.message : 'Unable to reject request.'
+                            );
+                          } finally {
+                            setBusyReqId(null);
+                          }
+                        }}
+                        className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md disabled:opacity-50 whitespace-nowrap"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
